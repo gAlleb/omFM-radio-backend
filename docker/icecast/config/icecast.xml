@@ -91,14 +91,6 @@
         </upstream>
     </relay>
     <relay>
-        <local-mount>/noir</local-mount>
-        <on-demand>false</on-demand>
-        <upstream type="normal">
-            <uri>http://radio.omfm.ru:8090/noir.aac</uri>
-            <relay-shoutcast-metadata>false</relay-shoutcast-metadata>
-        </upstream>
-    </relay>
-    <relay>
         <local-mount>/totalrock</local-mount>
         <on-demand>false</on-demand>
         <upstream type="normal">
@@ -150,12 +142,6 @@
     </mount>
     <mount type="normal">
         <mount-name>/ashes</mount-name>
-        <charset>UTF-8</charset>
-        <fallback-mount>/fallback-[192].aac</fallback-mount>
-        <fallback-override>all</fallback-override>
-    </mount>
-    <mount type="normal">
-        <mount-name>/noir</mount-name>
         <charset>UTF-8</charset>
         <fallback-mount>/fallback-[192].aac</fallback-mount>
         <fallback-override>all</fallback-override>

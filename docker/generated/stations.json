@@ -58,13 +58,6 @@
       "monitor": true,
       "azuracastId": 9
     },
-    "noir": {
-      "kind": "relay",
-      "name": "Noir",
-      "mount": "/noir",
-      "monitor": true,
-      "azuracastId": 10
-    },
     "totalrock": {
       "kind": "relay",
       "name": "Total Rock (внешний)",
@@ -76,7 +69,8 @@
     "r386": {
       "url": "https://r.386.su/api/listeners",
       "stations": {
-        "r386": "386"
+        "r386": "386",
+        "noir": "noir"
       }
     }
   }
