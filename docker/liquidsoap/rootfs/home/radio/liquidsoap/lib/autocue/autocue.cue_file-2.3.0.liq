@@ -1,8 +1,11 @@
 # autocue.cue_file.liq
+# 2026-12-19 Stefan (gAlleb) - Release 5.0.5 with updated Liquidsoap 2.5 crossfade examples.
+# 2026-11-01 Stefan (gAlleb) - Release 5.0.4 with optional minimum fade-out.
 # 2026-10-31 Stefan (gAlleb) - Optional minimum fade-out for abrupt endings.
+# 2026-10-31 - Stefan (gAlleb): Release 5.0.3 alongside optional AzuraCast integration.
 # 2026-10-30 - Stefan (gAlleb): Release 5.0.2 with private autocue_* working keys.
 # 2026-10-30 - Stefan (gAlleb): Use autocue_* for internal working keys.
-# Maintained by Stefan (gAlleb); tested with Liquidsoap 2.4.5 and 2.5.
+# Maintained by Stefan (gAlleb); tested with Liquidsoap 2.4.5, 2.4.6 and 2.5.
 # 2026-10-30 - Stefan (gAlleb): Release 5.0.1 with tool paths and optional helper fixes.
 # 2026-10-30 - Stefan (gAlleb): Configure FFmpeg/FFprobe and manual diagnostics.
 # 2026-10-30 - Stefan (gAlleb): Repair the optional setup helper using PR #38.
@@ -81,7 +84,7 @@ let settings.autocue.cue_file.version =
   settings.make(
     description=
       "Software version of autocue.cue_file. Should coincide with `cue_file`.",
-    "5.0.2"
+    "5.0.5"
   )
 
 # Internal only! Not a user setting.
