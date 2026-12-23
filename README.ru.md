@@ -363,10 +363,10 @@ docker compose up -d --no-build --no-deps liquidsoap-cdp
 
 **Проверка и расходы.** По `omfm-dj transcript` видно, что вернула модель.
 Строка `ready` означает готовность записи, фактическое воспроизведение
-видно по `Now playing: Cafe De Paris - AI radio host`.
+видно по `Now playing: Cafe De Paris - Radio host`.
 
 ```bash
-docker logs --since 1h liquidsoap-cdp 2>&1 | grep -E 'omfm-dj|AI radio host'
+docker logs --since 1h liquidsoap-cdp 2>&1 | grep -E 'omfm-dj|Radio host'
 docker logs --since 168h liquidsoap-cdp 2>&1 | python3 tools/dj-usage.py
 ```
 

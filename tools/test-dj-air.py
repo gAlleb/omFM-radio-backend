@@ -130,7 +130,7 @@ def check_audio(path, case, expected):
         width = rate // 10
         samples = array("h", audio.readframes(audio.getnframes()))[::5 * audio.getnchannels()]
     # В six и silent сверяем весь порядок после кроссфейдов.
-    markers = {1300: "AI radio host"}
+    markers = {1300: "Radio host"}
     if case in ("six", "silent"):
         markers[900] = "ID"
         markers.update({220 + 30*n: f"Song{n}" for n in range(1, 14)})
@@ -147,7 +147,7 @@ def check_audio(path, case, expected):
         for label, tone_ref in tones.items():
             power = 2 * abs(sum(x * w for x, w in zip(part, tone_ref))) ** 2
             if power > 0.9 * energy:
-                if label == "AI radio host":
+                if label == "Radio host":
                     # Отдельно у каждой реплики проверяем непрерывный чистый
                     # тон без наложения песни или джингла. Одно окно может
                     # попасть на стык и содержать только часть тона.
@@ -160,7 +160,7 @@ def check_audio(path, case, expected):
                 if not heard or heard[-1] != label:
                     heard.append(label)
                 break
-    expected_count = expected.count("AI radio host")
+    expected_count = expected.count("Radio host")
     assert len(voice) == expected_count and all(28 <= n <= 29 for n in voice), voice
     if case in ("six", "silent"):
         assert heard[heard.index("Song1"):] == expected, heard
@@ -300,12 +300,12 @@ output.file(%wav, "/fixtures/air.wav", omfm)""")
         if (not standalone and i % 4 == 0) or (case == "repeat" and i == 5):
             expected.append("ID")
         if i in on_air:
-            expected.append("AI radio host")
+            expected.append("Radio host")
     start = played.index("Song1")
     assert played[start:start + len(expected)] == expected, (expected, played)
     assert not re.search(r"^/tmp/omfm-dj-.*\.wav$", log, re.M), "WAV остался после перехода"
     if on_air:
-        assert f"Now playing: {name} - AI radio host" in log, "Неверное имя станции у ведущего"
+        assert f"Now playing: {name} - Radio host" in log, "Неверное имя станции у ведущего"
     check_autocue(log, case, len(on_air))
 
     def label(n):
@@ -321,13 +321,13 @@ output.file(%wav, "/fixtures/air.wav", omfm)""")
         assert log.index("] AIR Song3") < log.index(usage), "Эфир ждал ответа от API"
     if case == "eight":
         jingle = log.index("] AIR ID", log.index("] AIR Song8"))
-        assert jingle < log.index(usage) < log.index("] AIR AI radio host"), "Ответ пришёл вне джингла"
+        assert jingle < log.index(usage) < log.index("] AIR Radio host"), "Ответ пришёл вне джингла"
     if case == "manual":
         assert log.index("omfm-dj: ready") < log.index("] AIR Manual"), "Выход не был подготовлен"
     check_audio(work / "air.wav", case, expected)
     history = json.loads((station / "log/song_history.json").read_text())
     titles = [entry["song"]["title"] for entry in history]
-    assert "AI radio host" not in titles and "ID" not in titles and f"Song{count}" in titles, titles
+    assert "Radio host" not in titles and "ID" not in titles and f"Song{count}" in titles, titles
 
 
 if __name__ == "__main__":

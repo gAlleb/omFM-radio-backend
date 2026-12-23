@@ -227,7 +227,7 @@ def with_dj(~next_queue, ~is_song, ~wrap=source.methods, rotation) =
       try
         file.write(data=wav, perms=0o600, wav_path)
         # Сохраняем паузы внутри речи. Края и громкость определяет автокью станции.
-        tags = 'dj_mode=true,artist=#{artist_tag},title="AI radio host",liq_blankskip="0"'
+        tags = 'dj_mode=true,artist=#{artist_tag},title="Radio host",liq_blankskip="0"'
         r = request.create("annotate:#{tags}:#{wav_path}")
         if request.resolve(timeout=5., content_type=speaker, r) and
            dj_audio_valid(request.metadata(r)) and still_next(next_id) and
