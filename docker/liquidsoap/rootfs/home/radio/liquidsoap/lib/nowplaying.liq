@@ -11,6 +11,12 @@ songHistory = ref([])
 np_timestamp = ref(0.0)
 np_on_air = ref("")
 
+# На время вставки веб-плеер оставляет последнюю песню и её обложку.
+# Метку dj_mode сохраняем в звуковом тракте до самого кроссфейда.
+def is_radio_break(m) =
+  m["jingle_mode"] == "true" or m["dj_mode"] == "true"
+end
+
 def null_list(key, _list)
   list.assoc.mem(key, _list) ? list.assoc(key, _list) : ""
 end
@@ -89,7 +95,7 @@ def save_history(m, ~last=10)
 
   atomic(mark_on_air)
 
-  if m["jingle_mode"] != "true" and m["dj_mode"] != "true" then
+  if not is_radio_break(m) then
     song = song_fields(default_title="Default", m)
 
     sh =
@@ -158,9 +164,7 @@ end
 # текущего трека и самим источником — этого хватает, чтобы посчитать время
 # старта следующего трека. Так cdp добавляет playing_next, которого у omfm
 # нет: при нескольких плейлистах следующий трек не предсказать.
-def build_np(~extend, ~default_title, src)
-  m = src.last_metadata() ?? []
-
+def build_np(~extend, ~default_title, src, m)
   base = {
     station = {name = station_name, shortcode = station_short, timezone = station_tz},
     now_playing =
@@ -208,10 +212,10 @@ def with_nowplaying(~extend=fun(np, _, _) -> np, src)
   src.on_metadata(synchronous=false, save_history)
 
   def write_data()
-    np = build_np(extend=extend, default_title="omFM.ru Radio", src)
     m = src.last_metadata() ?? []
 
-    if m["jingle_mode"] != "true" then
+    if not is_radio_break(m) then
+      np = build_np(extend=extend, default_title="omFM.ru Radio", src, m)
       send_mq_event(json.stringify(np, compact=true))
     end
   end
@@ -222,11 +226,12 @@ def with_nowplaying(~extend=fun(np, _, _) -> np, src)
 
   def get_metadata(_)
     try
+      m = src.last_metadata() ?? []
       http.response(
         status_code=200,
         headers=[("Content-Type", "application/json"), ("Access-Control-Allow-Origin", "*")],
         content_type="application/json; charset=UTF-8",
-        data=json.stringify(build_np(extend=extend, default_title="Default", src), compact=true)
+        data=json.stringify(build_np(extend=extend, default_title="Default", src, m), compact=true)
       )
     catch error do
       log.severe(error.message, label="http")

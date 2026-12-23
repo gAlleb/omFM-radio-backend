@@ -239,6 +239,15 @@ outputs(omfm)
 """
         (work / "playlist/icecast-playlist-cdp.m3u").rename(work / "playlist/icecast-playlist-demo.m3u")
     trigger = ""
+    if case == "credits":
+        # Снимаем те же сообщения, которые в эфире уходят в omfmapi для плеера.
+        source += r"""
+def save_np(req) =
+  file.write(append=true, data=req.body() ^ "\n", "/fixtures/np.jsonl")
+  http.response(data="OK")
+end
+harbor.http.register.simple("/np/cdp", save_np, port=harbor_port, method="POST")
+"""
     if case == "late":
         trigger = '  if m["title"] == "Song3" then release_reply := true end'
     if case == "eight":
@@ -286,6 +295,8 @@ output.file(%wav, "/fixtures/air.wav", omfm)""")
                DJ_ENABLED="false" if case == "off" else "true", TEST_CASE=case,
                DJ_PROMPT=PROMPT, DJ_VOICE="ash",
                DJ_INTERVAL=str(interval))
+    if case == "credits":
+        env["OMFMAPI_URL"] = "http://127.0.0.1:8008/np/cdp"
     cmd = ["docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
            "-v", f"{work}:/fixtures", "-v", f"{work}/music:/home/radio/music:ro",
            "-v", f"{work}/playlist:/home/radio/playlist:ro",
@@ -340,6 +351,17 @@ output.file(%wav, "/fixtures/air.wav", omfm)""")
     assert log.count(usage) == (0 if case == "error" else len(breaks)), "Потеряны токены"
     if case == "credits":
         assert f"omfm-dj transcript {CREDITS_LINE}" in log, "Имена исполнителей изменились"
+        # В эфире есть реплика, в omfmapi между двумя песнями нет новой карточки.
+        frames = [json.loads(row) for row in (work / "np.jsonl").read_text().splitlines()]
+        titles = [np["now_playing"]["song"]["title"] for np in frames]
+        assert "Radio host" not in titles and "ID" not in titles, titles
+        transition = titles.index(CREDITS[7]["title"])
+        assert transition > 0
+        previous = frames[transition - 1]
+        assert previous["now_playing"]["song"]["title"] == CREDITS[6]["title"]
+        assert previous["now_playing"]["playlist"] == name
+        assert previous["playing_next"]["song"]["title"] == CREDITS[7]["title"]
+        assert frames[-1]["song_history"][1]["song"]["title"] == CREDITS[6]["title"]
     if case == "wrong":
         assert "omfm-dj rejected transcript Artist Song4, Song4. Next up, Artist Song7 with Song7." in log
         assert "omfm-dj: next title mismatch, continuing rotation" in log
