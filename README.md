@@ -248,12 +248,43 @@ monitor  = true     # false — do not collect listener stats for it
 
 After editing — `./omfm apply && ./omfm verify`, then as above.
 
+### Optional radio host
+
+Local stations can include [lib/dj.liq](docker/liquidsoap/rootfs/home/radio/liquidsoap/lib/dj.liq).
+Only Café de Paris uses it so far. The station passes a music predicate and a
+function returning the upcoming requests in broadcast order. Each station
+uses its own `OPENAI_<STATION>_API_KEY` in the root `.env` and its own prompt. See the
+[integration example](README.ru.md#общая-библиотека-ведущего).
+
+The host is enabled for CDP. Before starting CDP, set `OPENAI_CDP_API_KEY` in
+the root `.env` to an OpenAI API key with Chat Completions access. Compose
+mounts it at `/run/secrets/openai.key` only for CDP. In [stations.toml](stations.toml),
+adjust `dj_voice`, `dj_interval` (any positive whole number of songs) and
+`dj_prompt`. To disable the host, set `dj_enabled = false`, run `./omfm apply`
+and redeploy CDP.
+Liquidsoap requests the script and voice from GPT-Audio-1.5 in one background
+HTTP request. It sends the prompt and artist/title pairs for the last two
+songs and the upcoming one. The earlier song is optional context. CDP schedules
+the host every six songs and a jingle every four songs. Only music counts
+toward either interval. When both are due, the jingle plays first, followed
+by the host and then the next song.
+
+The station's autocue analyzes the original voice WAV, sets its cue points
+and supplies the gain for the station's `amplify` operator. The host adds
+no silence. Music and jingles play sequentially with the voice on both sides
+of each announcement. Music-to-music crossfades stay unchanged.
+The station checks the last and next track names and order in the transcript.
+Stories can contain factual errors.
+See the [CDP guide in Russian](README.ru.md#ведущий-café-de-paris)
+for deployment, local tests and cost estimates.
+
 ### How the Liquidsoap scripts are laid out
 
 ```
 lib/settings.liq     station parameters from the environment + shared settings
 lib/playlog.liq      log of what has played and the repeat check
 lib/queues.liq       manual push queues + their HTTP endpoints
+lib/dj.liq           optional voice breaks between songs
 lib/nowplaying.liq   history, POSTing to omfmapi, /nowplaying, /metadata
 lib/crossfade.liq    transitions between tracks
 lib/output.liq       Icecast and HLS outputs

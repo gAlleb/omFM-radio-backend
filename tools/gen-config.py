@@ -34,6 +34,8 @@ END = "GENERATED end"
 REQUIRED_COMMON = ("kind", "name", "mount")
 REQUIRED_LOCAL = ("shortcode", "harbor_port", "telnet_port", "hls_playlist")
 REQUIRED_RELAY = ("upstream",)
+DJ_DEFAULTS = {"dj_enabled": False, "dj_voice": "ash", "dj_interval": 4, "dj_prompt": ""}
+DJ_VOICES = ("ash", "cedar")
 
 
 def load():
@@ -52,6 +54,7 @@ def load():
             die(f"[paths]: не задано поле {field}")
 
     seen_mounts, seen_ports, seen_shortcodes = {}, {}, {}
+    dj_keys = set()
 
     for key, st in stations.items():
         where = f"[stations.{key}]"
@@ -70,6 +73,37 @@ def load():
         for field in required:
             if field not in st:
                 die(f"{where}: для kind={st['kind']} обязательно поле {field}")
+
+        dj_fields = {field for field in st if field.startswith("dj_")}
+        if dj_fields:
+            if st["kind"] != "local":
+                die(f"{where}: ведущий доступен только для локальных станций")
+            # Ключ станции входит в имя переменной .env и секрета Compose.
+            if not re.fullmatch(r"[a-z][a-z0-9_-]*", key):
+                die(f"{where}: недопустимый ключ станции для ведущего")
+            var = dj_key_var(key)
+            if var in dj_keys:
+                die(f"{where}: имя {var} уже занято другой станцией")
+            dj_keys.add(var)
+            unknown = dj_fields - DJ_DEFAULTS.keys()
+            if unknown:
+                die(f"{where}: неизвестные настройки ведущего — {', '.join(sorted(unknown))}")
+            for field, default in DJ_DEFAULTS.items():
+                st.setdefault(field, default)
+            if not isinstance(st["dj_enabled"], bool):
+                die(f"{where}: dj_enabled должен быть true или false")
+            if st["dj_voice"] not in DJ_VOICES:
+                die(f"{where}: dj_voice должен быть одним из {', '.join(DJ_VOICES)}")
+            interval = st["dj_interval"]
+            if type(interval) is not int or interval <= 0:
+                die(f"{where}: dj_interval должен быть положительным целым числом")
+            prompt = st["dj_prompt"]
+            if not isinstance(prompt, str) or "\0" in prompt:
+                die(f"{where}: dj_prompt должен быть строкой без нулевых символов")
+            if len(prompt.strip()) > 8000:
+                die(f"{where}: dj_prompt длиннее 8000 символов")
+            if st["dj_enabled"] and not prompt.strip():
+                die(f"{where}: при dj_enabled=true нужен непустой dj_prompt")
 
         mount = st["mount"]
         if mount in seen_mounts:
@@ -217,6 +251,19 @@ def gen_icecast(stations):
     return "\n".join(relays) + "\n" + "\n".join(mounts)
 
 
+def dj_key_var(key):
+    return f"OPENAI_{key.upper().replace('-', '_')}_API_KEY"
+
+
+def gen_dj_secrets(stations):
+    # Compose читает значение из .env и выдаёт его только нужному сервису.
+    # В YAML и окружение контейнера сам ключ не попадает.
+    return "\n".join(
+        f"  dj_{key}:\n    environment: {dj_key_var(key)}"
+        for key, st in stations.items() if st.get("dj_enabled")
+    )
+
+
 def gen_compose_services(stations, paths):
     """Сервис docker-compose на каждую свою станцию.
 
@@ -240,6 +287,18 @@ def gen_compose_services(stations, paths):
         url = json.dumps(st.get("url", ""), ensure_ascii=False)
         playlist = json.dumps(st["hls_playlist"], ensure_ascii=False)
         upper = key.upper()
+        dj_env = dj_secret = ""
+        if "dj_enabled" in st:
+            # В Compose $$ передаёт буквальный $, включая конструкции вида ${NAME}.
+            # JSON-строка сохраняет кавычки и переводы строк при разборе YAML.
+            prompt = json.dumps(st["dj_prompt"].replace("$", "$$"), ensure_ascii=False)
+            dj_env = f'''
+      DJ_ENABLED: "{str(st['dj_enabled']).lower()}"
+      DJ_VOICE: "{st['dj_voice']}"
+      DJ_INTERVAL: "{st['dj_interval']}"
+      DJ_PROMPT: {prompt}'''
+            if st["dj_enabled"]:
+                dj_secret = f"\n    secrets:\n      - source: dj_{key}\n        target: openai.key"
         blocks.append(
             f"""  liquidsoap-{key}:
     <<: *liquidsoap
@@ -264,7 +323,7 @@ def gen_compose_services(stations, paths):
       OMFMAPI_USER: ${{OMFMAPI_USER:?}}
       OMFMAPI_PASSWORD: ${{OMFMAPI_PASSWORD:?}}
       LASTFM_API_KEY: ${{LASTFM_{upper}_API_KEY:-}}
-      LASTFM_API_SECRET: ${{LASTFM_{upper}_API_SECRET:-}}
+      LASTFM_API_SECRET: ${{LASTFM_{upper}_API_SECRET:-}}{dj_env}{dj_secret}
     ports:
       - 127.0.0.1:{harbor}:{harbor}
       - 127.0.0.1:{telnet}:{telnet}
@@ -290,14 +349,15 @@ def gen_compose_services(stations, paths):
 # --------------------------------------------------------------------------
 
 
-def splice(path, body, comment):
+def splice(path, body, comment, *, text=None):
     """Подставляет body между маркерами. Маркеры оформлены комментарием
     целевого формата: comment — пара (открывающая, закрывающая) или строка."""
     open_c, close_c = comment if isinstance(comment, tuple) else (comment, "")
     begin = f"{open_c} {BEGIN} {close_c}".rstrip()
     end = f"{open_c} {END} {close_c}".rstrip()
 
-    text = path.read_text(encoding="utf-8")
+    if text is None:
+        text = path.read_text(encoding="utf-8")
     if begin not in text or end not in text:
         die(f"{path.relative_to(ROOT)}: не найдены маркеры\n  {begin}\n  {end}")
 
@@ -326,6 +386,8 @@ def main():
     stale = []
     for path, body, comment in targets:
         want = body if comment is None else splice(path, body, comment)
+        if path == COMPOSE:
+            want = splice(path, gen_dj_secrets(stations), "  # DJ", text=want)
         have = path.read_text(encoding="utf-8") if path.exists() else None
 
         if want == have:

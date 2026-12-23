@@ -24,11 +24,18 @@ ENV TZ=UTC
 
 RUN addgroup -g "${USER_GID}" radio && adduser -u "${USER_UID}" -G radio -S radio
 
+# У rolling-образа уже есть библиотеки FFmpeg. Alpine edge может отдать
+# бинарник 9.1 при старых библиотеках 9.0.2 с тем же SONAME. Обновляем вместе.
+RUN apk add --no-cache --upgrade ffmpeg \
+      ffmpeg-libavcodec ffmpeg-libavdevice ffmpeg-libavfilter ffmpeg-libavformat \
+      ffmpeg-libavutil ffmpeg-libswresample ffmpeg-libswscale \
+    && ffmpeg -version >/dev/null \
+    && liquidsoap --version >/dev/null
+
 #RUN  --mount=type=bind,target=/packages,source=/packages,from=downloader \
 RUN   apk add --no-cache --allow-untrusted \
 #      -X https://dl-cdn.alpinelinux.org/alpine/edge/testing \
 #      /packages/liquidsoap.apk \
-      ffmpeg \
       python3 \
       py3-mutagen \
       tzdata \

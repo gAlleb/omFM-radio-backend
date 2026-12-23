@@ -43,16 +43,32 @@ check = make_check(on_accept=remember_next, 3600.)
 cdp = playlist(check_next=check,prefetch=1,prefix='annotate:liq_blankskip="false",playlist="Cafe De Paris":',id="Cafe De Paris", reload_mode="watch", "/home/radio/playlist/icecast-playlist-cdp.m3u")
 jingles = playlist(prefix='annotate:jingle_mode=true:', reload_mode="watch", "/home/radio/music/jingles/cdp")
 
-# С 2.5 вес задаётся методом на источнике, а не списком weights. Значение то же,
-# что и было: один джингл на четыре трека.
-omfm_0 = rotate([jingles, cdp.{weight = 4}])
 # --- общая обвязка ----------------------------------------------------------
 
 %include "../lib/queues.liq"
 %include "../lib/nowplaying.liq"
+%include "../lib/dj.liq"
 
+# rotate сначала даёт плановый джингл, затем возвращается к ведущему
+# и музыке. В вес блока входят все треки, поэтому на каждую прозвучавшую
+# реплику добавляем одно место, чтобы в блоке оставались ровно четыре песни.
+def cdp_rotation(program) =
+  program = source.methods(program)
+  voices = ref(0)
+  def count_voice(m) =
+    if m["dj_mode"] == "true" then ref.incr(voices) end
+  end
+  program.on_track(synchronous=true, count_voice)
+  jingles.on_track(synchronous=true, fun (_) -> voices := 0)
+  with_queues(rotate([jingles, program.{weight = {4 + voices()}}]))
+end
 
-omfm_0 = with_queues(omfm_0)
+omfm_0 = with_dj(
+  next_queue=cdp.queue,
+  is_song=fun (m) -> m["playlist"] == "Cafe De Paris",
+  wrap=cdp_rotation,
+  cdp
+)
 
 # Подстраховка для обложек: если картинку вытеснило окно чистки, она
 # пересоздастся при выходе трека в эфир. Файл на месте — вызов пустой.

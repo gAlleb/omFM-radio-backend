@@ -89,7 +89,7 @@ def save_history(m, ~last=10)
 
   atomic(mark_on_air)
 
-  if m["jingle_mode"] != "true" then
+  if m["jingle_mode"] != "true" and m["dj_mode"] != "true" then
     song = song_fields(default_title="Default", m)
 
     sh =

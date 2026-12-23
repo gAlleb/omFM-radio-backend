@@ -23,13 +23,24 @@ def with_queues(src)
   )
 end
 
+# При включённом ведущем в контейнер монтируется ключ OpenAI. Обе очереди
+# должны исключать секреты до чтения файла, в том числе через симлинк.
+def queue_file_allowed(fname) =
+  try
+    resolved = file.realpath(fname)
+    resolved != "/run/secrets" and not string.contains(prefix="/run/secrets/", resolved)
+  catch _ do
+    false
+  end
+end
+
 def play(request)
   fname = request.query["file"]
   option = request.query["track_sensitive"]
 
   log.important("Serving file #{fname}. track_sensitive=true")
 
-  if file.exists(fname) then
+  if queue_file_allowed(fname) then
     if option == "true" then
       default_queue.push.uri("#{fname}")
       http.response(data="Request pushed to default queue.")
@@ -48,7 +59,7 @@ def play_playlist(request)
   playlist_name = request.query["playlist_name"]
   option = request.query["track_sensitive"]
 
-  if file.exists(playlist_name) then
+  if queue_file_allowed(playlist_name) then
     if option == "true" then
       tracks =
         list.iter(

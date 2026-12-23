@@ -2,6 +2,7 @@
 .git
 .env
 .env.example
+secrets
 node_modules
 docker/liquidsoap/log
 docker/centrifugo/config.toml

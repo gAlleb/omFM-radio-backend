@@ -33,7 +33,7 @@ end
 
 
 # Liquidsoap 2.5 с cross.plan. Тип из тегов имеет приоритет над настройками станции.
-def live_aware_crossfade(ending, starting) =
+def music_crossfade(ending, starting) =
   plan = cross.plan(
     fade_in=settings.autocue.cue_file.fade_in(),
     fade_out=settings.autocue.cue_file.fade_out(),
@@ -57,6 +57,15 @@ def live_aware_crossfade(ending, starting) =
       ending.source
     )
   ])
+end
+
+def live_aware_crossfade(ending, starting) =
+  # Не кладём вокал или музыку поверх первых и последних слов ведущего.
+  if ending.metadata["dj_mode"] == "true" or starting.metadata["dj_mode"] == "true" then
+    sequence([ending.source, starting.source])
+  else
+    music_crossfade(ending, starting)
+  end
 end
 
 # Показ метаданных в логе и собственно кроссфейд.

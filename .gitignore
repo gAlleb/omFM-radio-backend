@@ -1,5 +1,6 @@
 # --- secrets ---
 .env
+/secrets/
 docker/listeners_monitor/api_username.txt
 docker/listeners_monitor/api_password.txt
 docker/listeners_monitor/icecast_username.txt
