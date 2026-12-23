@@ -273,7 +273,9 @@ The station's autocue analyzes the original voice WAV, sets its cue points
 and supplies the gain for the station's `amplify` operator. The host adds
 no silence. Music and jingles play sequentially with the voice on both sides
 of each announcement. Music-to-music crossfades stay unchanged.
-The station checks the last and next track names and order in the transcript.
+The host can shorten repeated artist credits and introduce the lead musician
+or group. The station checks that both song titles occur in order in the
+transcript. Artist names are left to the host.
 Stories can contain factual errors.
 See the [CDP guide in Russian](README.ru.md#ведущий-café-de-paris)
 for deployment, local tests and cost estimates.

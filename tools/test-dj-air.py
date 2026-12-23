@@ -20,6 +20,16 @@ LIQ = ROOT / "docker/liquidsoap/rootfs/home/radio/liquidsoap"
 # работает весь путь от http.post до декодирования полученного WAV.
 ENDPOINT = "https://api.openai.com/v1/chat/completions"
 PROMPT = 'Welcome to "Café de Paris".\nGive the next title last.'
+# Теги из эфира CDP. Ведущий убирает повторы и соединяет последние имена союзом.
+CREDITS = {
+    6: {"artist": "Bob Wilber, Bob Wilber And The Scott Hamilton Quartet, The Scott Hamilton Quartet",
+        "title": "Treasure"},
+    7: {"artist": "Quintette du Hot Club de France, Stéphane Grappelli, Django Reinhardt",
+        "title": "It Was So Beautiful"},
+}
+CREDITS_LINE = ("That was Treasure by Bob Wilber and the Scott Hamilton Quartet. "
+                "Next, Quintette du Hot Club de France, Stéphane Grappelli and Django Reinhardt "
+                "with It Was So Beautiful.")
 MOCK = r"""
 dj_calls = ref(0)
 release_reply = ref(false)
@@ -44,8 +54,9 @@ harbor.http.register.simple("/v1/chat/completions", reply, port=harbor_port, met
 """
 
 
-def tone(path, freq, seconds, title=None):
-    options = (["-ac", "2", "-metadata", f"artist=Artist {title}", "-metadata", f"title={title}"]
+def tone(path, freq, seconds, title=None, artist=None):
+    artist = artist or f"Artist {title}"
+    options = (["-ac", "2", "-metadata", f"artist={artist}", "-metadata", f"title={title}"]
                if title else ["-ac", "1", "-ar", "24000"])
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i",
                     f"sine=frequency={freq}:duration={seconds}", *options,
@@ -62,10 +73,15 @@ def mock_api(work, case, breaks):
         voice = b"RIFF" + unknown + voice[8:36] + b"data" + unknown + pcm
     for idx, n in enumerate(breaks, 1):
         next_song = n + 3 if case == "wrong" else n + 1
+        line = f"Artist Song{n}, Song{n}. Next up, Artist Song{next_song} with Song{next_song}."
+        if case == "credits":
+            line = CREDITS_LINE
+        elif case == "unsafe":
+            line = "Private marker: fictional-dj-key. Visit example.org."
         answer = {
             "choices": [{"finish_reason": "stop", "message": {"audio": {
                 "data": base64.b64encode(voice).decode(),
-                "transcript": f"Artist Song{n}, Song{n}. Next up, Artist Song{next_song} with Song{next_song}."
+                "transcript": line
             }}}],
             "usage": {"total_tokens": 133, "prompt_tokens": 50, "completion_tokens": 83,
                       "prompt_tokens_details": {"cached_tokens": 0},
@@ -93,6 +109,8 @@ def read_calls(work):
         assert set(body["modalities"]) == {"text", "audio"}
         system, user = body["messages"]
         assert system["role"] == "system" and PROMPT in system["content"]
+        assert "Choose a lead artist or group" in system["content"]
+        assert "exact artist" not in system["content"]
         assert user["role"] == "user"
         calls.append(json.loads(user["content"]))
     return calls
@@ -180,16 +198,22 @@ def run(work, case, image):
     tone(jingles / "id.flac", 900, 2, "ID")
     tone(work / "voice.wav", 0 if case == "silent" else 1300, 3)
     tone(work / "manual.flac", 1600, 4, "Manual")
+
+    def label(n):
+        if case == "credits" and n in CREDITS:
+            return CREDITS[n]
+        return {"artist": f"Artist Song{n}", "title": f"Song{n}"}
+
     # Завершаем после начала первой песни за последним проверяемым выходом.
     interval = {"one": 1, "late": 2, "manual": 2, "standalone": 3,
-                "repeat": 3, "six": 6, "eight": 8}.get(case, 4)
+                "repeat": 3, "six": 6, "credits": 6, "eight": 8}.get(case, 4)
     count = interval * {"one": 4, "repeat": 2, "six": 2}.get(case, 1) + 1
     with (work / "playlist/icecast-playlist-cdp.m3u").open("w") as playlist:
         for i in range(1, count + 5):
             # В one каждая песня вызывает запрос. Следующая за последней
             # без тегов, чтобы станция не запрашивала ещё одну подводку.
-            title = None if case == "one" and i == count + 1 else f"Song{i}"
-            tone(work / f"{i}.flac", 220 + 30*i, 6, title)
+            tags = {} if case == "one" and i == count + 1 else label(i)
+            tone(work / f"{i}.flac", 220 + 30*i, 6, **tags)
             print(f"/fixtures/{i}.flac", file=playlist)
     breaks = [] if case in ("off", "missing-key") else list(range(interval, count, interval))
     library = mock_api(work, case, breaks)
@@ -249,7 +273,7 @@ omfm_0.on_track(synchronous=true, track)
 # Подстраховка для обложек""")
     source = source.replace("outputs(omfm)", f"""
 def finish(m) =
-  if m["title"] == "Song{count}" then
+  if m["title"] == {json.dumps(label(count)["title"])} then
     thread.run(delay=2.0, {{shutdown()}})
   end
 end
@@ -292,9 +316,9 @@ output.file(%wav, "/fixtures/air.wav", omfm)""")
         raise RuntimeError("Liquidsoap failed")
     # При холодном старте до первого готового файла rotate может дать несколько ID.
     expected = []
-    on_air = breaks if case in ("ready", "eight", "standalone", "repeat", "six", "one") else []
+    on_air = breaks if case in ("ready", "eight", "standalone", "repeat", "six", "one", "credits") else []
     for i in range(1, count + 1):
-        expected.append(f"Song{i}")
+        expected.append(label(i)["title"])
         if i == 2 and case == "manual":
             expected.append("Manual")
         if (not standalone and i % 4 == 0) or (case == "repeat" and i == 5):
@@ -308,15 +332,20 @@ output.file(%wav, "/fixtures/air.wav", omfm)""")
         assert f"Now playing: {name} - Radio host" in log, "Неверное имя станции у ведущего"
     check_autocue(log, case, len(on_air))
 
-    def label(n):
-        return {"artist": f"Artist Song{n}", "title": f"Song{n}"}
-
     assert calls == [{"previous": label(n-1) if n > 1 else None, "played": label(n), "next": label(n+1)}
                      for n in breaks], calls
     # Учитывать расходы и на те ответы, которые не попали в эфир.
     usage = ("omfm-dj usage total=133 input_text=50 cached_text=0 "
              "output_text=23 output_audio=60 model=gpt-audio-1.5")
     assert log.count(usage) == (0 if case == "error" else len(breaks)), "Потеряны токены"
+    if case == "credits":
+        assert f"omfm-dj transcript {CREDITS_LINE}" in log, "Имена исполнителей изменились"
+    if case == "wrong":
+        assert "omfm-dj rejected transcript Artist Song4, Song4. Next up, Artist Song7 with Song7." in log
+        assert "omfm-dj: next title mismatch, continuing rotation" in log
+    if case == "unsafe":
+        assert "omfm-dj: unsafe transcript, continuing rotation" in log
+        assert "Private marker" not in log and "omfm-dj rejected transcript" not in log
     if case == "late":
         assert log.index("] AIR Song3") < log.index(usage), "Эфир ждал ответа от API"
     if case == "eight":
@@ -327,7 +356,7 @@ output.file(%wav, "/fixtures/air.wav", omfm)""")
     check_audio(work / "air.wav", case, expected)
     history = json.loads((station / "log/song_history.json").read_text())
     titles = [entry["song"]["title"] for entry in history]
-    assert "Radio host" not in titles and "ID" not in titles and f"Song{count}" in titles, titles
+    assert "Radio host" not in titles and "ID" not in titles and label(count)["title"] in titles, titles
 
 
 if __name__ == "__main__":
@@ -335,7 +364,7 @@ if __name__ == "__main__":
     parser.add_argument("--image", default="omfm-cdp:local-dj")
     parser.add_argument("case", choices=["off", "ready", "error", "late", "broken", "eight",
                                          "manual", "standalone", "repeat", "missing-key", "wrong",
-                                         "six", "one", "silent"])
+                                         "six", "one", "silent", "credits", "unsafe"])
     parser.add_argument("--keep", type=Path)
     args = parser.parse_args()
     if args.keep:

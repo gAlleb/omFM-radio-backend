@@ -320,8 +320,10 @@ Liquidsoap в фоновом потоке отправляет один
 джингл, ведущий и песня №13. Для подводки станция передаёт песни 11, 12 и 13.
 Джинглы и реплики не влияют на счёт песен. Музыка и обложки остаются на станции.
 Каждый выход независим, модель не помнит предыдущие реплики. Истории
-могут содержать ошибки. CDP сверяет с расшифровкой названия и исполнителей
-`played` и `next` в этом порядке. Неполные теги этих двух песен отменяют запрос.
+могут содержать ошибки. Ведущий получает полные теги исполнителей и может
+назвать солиста или группу один раз, даже если в тегах есть повторы.
+CDP сверяет с расшифровкой названия `played` и `next` в этом порядке.
+Имена исполнителей выбирает модель. Неполные теги этих двух песен отменяют запрос.
 При отказе API, опоздании, смене очереди или несовпадении треков подводка
 пропускается. Опоздавшие и отбракованные ответы тоже могут стоить денег.
 
@@ -362,6 +364,10 @@ docker compose up -d --no-build --no-deps liquidsoap-cdp
 ```
 
 **Проверка и расходы.** По `omfm-dj transcript` видно, что вернула модель.
+Если не найдено название песни, в журнале появятся `omfm-dj rejected transcript`
+и причина `played title mismatch` или `next title mismatch`. Если названия
+не прозвучали в нужном порядке, причина будет `title order mismatch`.
+При `unsafe transcript` и `transcript too long` текст в журнал не попадает.
 Строка `ready` означает готовность записи, фактическое воспроизведение
 видно по `Now playing: Cafe De Paris - Radio host`.
 
@@ -386,7 +392,7 @@ docker build --pull --build-arg USER_UID=1000 --build-arg USER_GID=1000 \
   -f docker/liquidsoap/Dockerfile -t omfm-cdp:local-dj .
 docker run --rm --network none -v "$PWD/tools/test-dj.liq:/test.liq:ro" \
   omfm-cdp:local-dj -q /test.liq
-for scenario in off ready eight late error broken silent manual standalone repeat missing-key wrong six one; do
+for scenario in off ready eight late error broken silent manual standalone repeat missing-key wrong six one credits unsafe; do
   python3 tools/test-dj-air.py "$scenario" || break
 done
 ```
